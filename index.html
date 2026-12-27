@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#2a180d">
 <title>Mi carpeta de Magic</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Crimson+Text&family=EB+Garamond&family=Grenze+Gotisch:wght@500&family=IM+Fell+English&family=IM+Fell+English+SC&display=swap">
 <style>
-:root{--bg:#e9ece8;--card:#fff;--tx:#1d2420;--mut:#5d6a62;--ac:#2f6b4f;--ln:#c6cec8;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#18201c;--card:#222c27;--tx:#e6ebe7;--mut:#9aa9a0;--ac:#7fc4a0;--ln:#38463f}}
+:root{--bg:#2a180d;--card:#3d2616;--tx:#f1e3c2;--mut:#c7ab80;--ac:#d9a54a;--ln:#7a5430;--tex:#2a180d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .025' numOctaves='6' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .32 0 0 0 0 .14 0 0 0 2.2 -.75'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");color-scheme:dark}
+html,#bar,dialog{background:var(--tex)!important}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:1100px;padding:12px;background:var(--bg);color:var(--tx);font:17px/1.4 var(--ft)}
+body{margin:0 auto;max-width:1100px;padding:12px;color:var(--tx);font:17px/1.4 var(--ft)}
 h1{font:1.7rem var(--fh);margin:4px 0 12px}h2,#nav button,dialog b,summary{font-family:var(--fh)}summary{cursor:pointer}h2{font-size:1.15rem;margin:18px 0 8px}
 button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:6px 9px}
 button{cursor:pointer}button.on{background:var(--ac);color:var(--bg)}
@@ -40,7 +41,13 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{retur
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{say('No se ha podido guardar en este navegador')}};
 let S=load('mtg',{cards:[],decks:[],names:{},updated:0}),G=load('mtg-gh',{repo:'',token:'',sha:'',synced:0});
 S.folders??=[];
-let fold='all',page=0,per=load('mtg-per',60),drag=null;const sel=new Set();
+let fold='all',page=0,per=30,drag=null;const sel=new Set();
+const SORTS=['alfabético','color'];let sort=load('mtg-sort',0)===1?1:0;
+function rank(c){
+ const m=S.names[c.name]||c,land=(m.type||'').split('//')[0].includes('Land');
+ if(sort===1)return land?7:!m.col?8:m.col.length>1?5:m.col.length?'WUBRG'.indexOf(m.col[0]):6;
+ return 0;
+}
 let tab='col',deck=0,filter='',list=false,group='type',timer;
 const save=()=>{S.updated=Date.now();store('mtg',S)};
 function say(t){const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>m.hidden=true,4000)}
@@ -51,7 +58,7 @@ function api(path,opt,gap=500){
  queue=r.catch(()=>{}).then(()=>sleep(gap));
  return r.then(x=>{if(!x.ok)throw Error('Scryfall '+x.status);return x.json()});
 }
-const info=c=>({name:c.name,set:c.set,cn:c.collector_number,img:(c.image_uris||c.card_faces[0].image_uris).normal,type:c.type_line||'',cmc:c.cmc||0});
+const info=c=>({name:c.name,set:c.set,cn:c.collector_number,img:(c.image_uris||c.card_faces[0].image_uris).normal,type:c.type_line||'',cmc:c.cmc||0,col:c.colors||c.card_faces?.[0].colors||[]});
 async function prints(name,extra=''){
  let p='/cards/search?unique=prints&order=released&dir=asc&q='+encodeURIComponent(`!"${name}" game:paper${extra}`),out=[];
  while(p){const j=await api(p);out.push(...j.data);p=j.has_more?j.next_page.replace('https://api.scryfall.com',''):null}
@@ -61,9 +68,9 @@ async function localized(p,lang){
  if(lang==='en')return p.img;
  try{return info(await api(`/cards/${p.set}/${encodeURIComponent(p.cn)}/${lang}`)).img}catch{return p.img}
 }
-async function pick(name,done){
+async function pick(name,done,list){
  try{
-  const ps=await prints(name),d=$('#dlg');
+  const ps=list||await prints(name),d=$('#dlg');
   d.innerHTML=`<div class="row"><b>${esc(name)}</b><button data-a="close">Cerrar</button></div><div class="grid">${ps.map((p,i)=>`<div class="c"><img loading="lazy" src="${esc(p.img)}" data-a="pick" data-i="${i}" alt="${esc(p.set)}">${esc(p.set.toUpperCase())} ${esc(p.cn)}</div>`).join('')}</div>`;
   d.pick=i=>{d.close();done(ps[i])};d.showModal();
  }catch(e){say('No encuentro ediciones: '+e.message)}
@@ -72,7 +79,7 @@ async function resolve(names){
  const need=[...new Set(names)],found={};
  for(let i=0;i<need.length;i+=75){
   const j=await api('/cards/collection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifiers:need.slice(i,i+75).map(n=>({name:n.split('//')[0].trim()}))})});
-  for(const c of j.data){const x=info(c);S.names[x.name]=x;found[x.name.toLowerCase()]=x.name;found[x.name.split(' // ')[0].toLowerCase()]=x.name}
+  for(const c of j.data){const x=info(c);S.names[x.name]={...x,...S.names[x.name],col:x.col};found[x.name.toLowerCase()]=x.name;found[x.name.split(' // ')[0].toLowerCase()]=x.name}
  }
  return found;
 }
@@ -90,19 +97,19 @@ function colGrid(){
  if(typeof fold==='number'&&!S.folders.some(f=>f.id===fold))fold='all';
  const of=c=>S.folders.find(f=>f.id===c.folder);
  const inF=k=>S.cards.filter(c=>k==='all'||(k==='none'?!of(c):c.folder===k));
- const cs=inF(fold).filter(c=>c.name.toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));
+ const cs=inF(fold).filter(c=>c.name.toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name));
  const pages=Math.max(1,Math.ceil(cs.length/per));page=Math.min(page,pages-1);
  const chip=(k,name,color)=>`<button class="f${fold===k?' on':''}" data-a="folder" data-f="${k}" style="border-color:${esc(color)}">${esc(name)} (${inF(k).reduce((t,c)=>t+c.qty,0)})</button>`;
  const pager=`<div class="row"><button data-a="page" data-d="-1"${page?'':' disabled'}>Anterior</button>Página ${page+1} de ${pages}<button data-a="page" data-d="1"${page<pages-1?'':' disabled'}>Siguiente</button></div>`;
  const fine=matchMedia('(pointer:fine)').matches;
- const cards=cs.slice(page*per,(page+1)*per).map(c=>`<div class="c${sel.has(c.id)?' sel':''}" data-a="tap" data-id="${c.id}" draggable="${fine}"${of(c)?` style="border-bottom:4px solid ${esc(of(c).color)}"`:''}><button class="tick" data-a="unsel" aria-label="Deseleccionar">✓</button><img loading="lazy" draggable="false" src="${esc(c.img)}" alt="${esc(c.name)}"><div>${c.qty}× ${esc(c.name)}<br><small>${esc(c.set.toUpperCase())}, ${esc(c.lang)}, ${esc(c.cond)}${c.foil?', foil':''}${c.up?', ★ mejorar a '+esc(c.up.set.toUpperCase()):''}</small></div></div>`).join('');
+ const cards=cs.slice(page*per,(page+1)*per).map(c=>`<div class="c${sel.has(c.id)?' sel':''}" data-a="tap" data-id="${c.id}" draggable="${fine}"><button class="tick" data-a="unsel" aria-label="Deseleccionar">✓</button><img loading="lazy" draggable="false" src="${esc(c.img)}" alt="${esc(c.name)}"><div>${c.qty}× ${esc(c.name)}<br><small>${esc(c.set.toUpperCase())}, ${esc(c.lang)}${c.foil?', foil':''}${c.up?', ★ mejorar a '+esc(c.up.set.toUpperCase()):''}</small></div></div>`).join('');
  return `<div id="bar"><div class="row" id="folders">${chip('all','Todas','var(--ln)')}${chip('none','Sin carpeta','var(--ln)')}${S.folders.map(f=>chip(f.id,f.name,f.color)).join('')}<button data-a="fnew">+ Carpeta</button>${typeof fold==='number'?'<button data-a="fedit">Editar carpeta</button>':''}</div><div class="row" id="selbar">${selBar()}</div></div>
- <div class="row"><button data-a="selpage">Seleccionar la página</button><select id="per" aria-label="Cartas por página"><option value="60">60 por página</option><option value="120"${per===120?' selected':''}>120 por página</option></select></div>
+ <div class="row"><button data-a="sort">Orden: ${SORTS[sort]}</button><button data-a="selpage">Seleccionar la página</button></div>
  ${pager}<div class="grid">${cards||'<p class="mut">No hay cartas aquí.</p>'}</div>${pager}`;
 }
 function folderDialog(f){
  const d=$('#dlg');d.fid=f?.id;
- d.innerHTML=`<h2>${f?'Editar':'Nueva'} carpeta</h2><div class="row"><input id="fn" placeholder="Nombre" value="${esc(f?.name||'')}"><input id="fc" type="color" aria-label="Color" value="${esc(f?.color||'#2f6b4f')}" style="width:60px;height:40px"></div><div class="row"><button data-a="fsave">Guardar</button>${f?'<button data-a="fdel">Borrar carpeta</button>':''}<button data-a="close">Cancelar</button></div>`;
+ d.innerHTML=`<h2>${f?'Editar':'Nueva'} carpeta</h2><div class="row"><input id="fn" placeholder="Nombre" value="${esc(f?.name||'')}"><input id="fc" type="color" aria-label="Color" value="${esc(f?.color||'#d9a54a')}" style="width:60px;height:40px"></div><div class="row"><button data-a="fsave">Guardar</button>${f?'<button data-a="fdel">Borrar carpeta</button>':''}<button data-a="close">Cancelar</button></div>`;
  d.showModal();
 }
 const renderCol=()=>{$('#col').innerHTML=colGrid()},upSel=()=>{$('#selbar').innerHTML=selBar()};
@@ -136,11 +143,11 @@ function dataView(){
 function render(){
  $('#nav').innerHTML=[['col','Colección'],['decks','Mazos'],['data','Datos']].map(([k,t])=>`<button data-a="tab" data-t="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')+`<button data-a="view">${list?'Ver imágenes':'Ver lista'}</button>`;
  $('#app').className=list?'list':'';
- $('#app').innerHTML=tab==='col'?`<div class="row">${searchBox('cname')}<button data-a="cadd">Elegir edición</button></div><div class="row"><input id="filter" placeholder="Filtrar mi colección" value="${esc(filter)}"></div>${tools()}<div id="col">${colGrid()}</div>`:tab==='decks'?deckView():dataView();
+ $('#app').innerHTML=tab==='col'?`<div class="row">${searchBox('cname')}<button data-a="cadd">Añadir</button></div><div class="row"><input id="filter" placeholder="Filtrar mi colección" value="${esc(filter)}"></div>${tools()}<div id="col">${colGrid()}</div>`:tab==='decks'?deckView():dataView();
 }
 function edit(c){
  const d=$('#dlg');d.cur=c;
- d.innerHTML=`<h2>${esc(c.name)} (${esc(c.set.toUpperCase())})</h2><div class="row">Cantidad <input id="eq" type="number" min="1" value="${c.qty}" style="width:70px">Idioma <select id="el">${opts(['en','es','it','fr','de','pt','ja'],c.lang)}</select>Estado <select id="ec">${opts(['NM','EX','GD','LP','PL','PO'],c.cond)}</select><label><input id="ef" type="checkbox"${c.foil?' checked':''}> Foil</label><label><input id="ek" type="checkbox"${c.keep?' checked':''}> Excepción (no pasar a original)</label></div>
+ d.innerHTML=`<h2 tabindex="-1" autofocus>${esc(c.name)} (${esc(c.set.toUpperCase())})</h2><div class="row">Cantidad <button data-a="qty" data-d="-1" aria-label="Quitar una">−</button><input id="eq" readonly value="${c.qty}" aria-label="Cantidad" style="width:52px;text-align:center"><button data-a="qty" data-d="1" aria-label="Añadir una">+</button>Idioma <select id="el">${opts(['en','es','it','fr','de','pt','ja'],c.lang)}</select><label><input id="ef" type="checkbox"${c.foil?' checked':''}> Foil</label></div>
  <div class="row"><button data-a="ok">Guardar</button><button data-a="chg">Cambiar edición</button><button data-a="up">Elegir edición objetivo</button>${c.up?'<button data-a="noup">Quitar objetivo</button>':''}<button data-a="del">Borrar</button><button data-a="close">Cerrar</button></div>${c.up?`<div class="c" style="width:160px"><img src="${esc(c.up.img)}" alt="Edición objetivo"></div>`:''}`;
  d.showModal();
 }
@@ -186,17 +193,20 @@ async function sync(up){
 }
 
 const FONTS={antiguo:['Marco antiguo','Grenze Gotisch','Crimson Text'],grimorio:['Grimorio','IM Fell English SC','IM Fell English'],epico:['Épico','Cinzel','EB Garamond'],simple:['Sencillo','system-ui','system-ui']};
-let fnt=load('mtg-font','antiguo'),skip=load('mtg-skip',false),undo='',busy=false;
+let fnt=load('mtg-font','antiguo'),undo='',busy=false;
 function font(){const f=FONTS[fnt]||FONTS.antiguo;['--fh','--ft'].forEach((v,i)=>document.documentElement.style.setProperty(v,`"${f[i+1]}",serif`.replace('"system-ui"','system-ui')))}
 async function original(name){
  const ps=await prints(name,' -is:promo').catch(()=>prints(name));
- let a=skip?ps.filter(p=>p.set!=='lea'&&p.set!=='leb'):ps;if(!a.length)a=ps;
- return {...a[0],arts:a.filter(p=>p.set===a[0].set).length};
+ return {...ps[0],arts:ps.filter(p=>p.set===ps[0].set).length,orig:true};
+}
+async function ensureOrig(names){
+ const m=names.filter(n=>!S.names[n]?.orig);let i=0;
+ for(const n of m){say(`Buscando edición original ${++i} de ${m.length}`);try{S.names[n]=await original(n)}catch{}}
 }
 const tools=()=>`<details><summary>Importar listas</summary><textarea id="bulk" placeholder="Pega aquí la lista (4 Lightning Bolt…)"></textarea>
-<div class="row"><select id="bmode"><option value="max">Compartir copias entre mazos</option><option value="sum">Sumar copias nuevas</option></select>Idioma <select id="blang">${opts(['en','es','it','fr','de','pt','ja'],'en')}</select><label><input id="borig" type="checkbox" checked> Edición original</label></div>
+<div class="row"><select id="bmode"><option value="max">Compartir copias entre mazos</option><option value="sum">Sumar copias nuevas</option></select>Idioma <select id="blang">${opts(['en','es','it','fr','de','pt','ja'],'en')}</select></div>
 <div class="row"><label><input id="bdeck" type="checkbox"> Crear también el mazo</label><input id="bname" placeholder="Nombre del mazo"><select id="bfmt">${opts(['Pauper','Premodern'])}</select></div><div class="row"><button data-a="review">Revisar lista</button></div></details>
-<div class="row"><button data-a="orig">Pasar todo a edición original</button><label><input id="skip" type="checkbox"${skip?' checked':''}> Saltar Alpha y Beta</label>${undo?'<button data-a="undo">Deshacer cambio masivo</button>':''}</div>`;
+<div class="row">${undo?'<button data-a="undo">Deshacer importación</button>':''}</div>`;
 async function job(f){if(busy)return say('Espera a que termine');busy=true;try{await f()}finally{busy=false}}
 const actions={
  review:()=>job(async()=>{
@@ -211,37 +221,19 @@ const actions={
   d.showModal();
  }),
  bgo:()=>job(async()=>{
-  const {deckNew,want}=$('#dlg').data,mode=$('#bmode').value,lang=$('#blang').value,orig=$('#borig').checked,mk=$('#bdeck').checked,name=$('#bname').value.trim()||'Mazo importado',format=$('#bfmt').value,fail=[];
+  const {deckNew,want}=$('#dlg').data,mode=$('#bmode').value,lang=$('#blang').value,mk=$('#bdeck').checked,name=$('#bname').value.trim()||'Mazo importado',format=$('#bfmt').value,fail=[],multi=[];
   $('#dlg').close();undo=JSON.stringify(S);let i=0;
   for(const [n,q] of Object.entries(want)){
    say(`Añadiendo ${++i} de ${Object.keys(want).length}: ${n}`);
    const add=mode==='sum'?q:q-owned(n);if(add<=0)continue;
    try{
-    const pr=orig?await original(n):S.names[n];S.names[n]=pr;
-    const old=S.cards.find(c=>c.name===n&&c.set===pr.set&&c.cn===pr.cn&&c.lang===lang&&c.cond==='NM'&&!c.foil);
-    if(old)old.qty+=add;else S.cards.push({...pr,base:pr.img,img:await localized(pr,lang),id:Date.now()+Math.random(),qty:add,lang,cond:'NM',foil:false});
+    const pr=await original(n);S.names[n]=pr;if(pr.arts>1)multi.push(n);
+    const old=S.cards.find(c=>c.name===n&&c.set===pr.set&&c.cn===pr.cn&&c.lang===lang&&!c.foil);
+    if(old)old.qty+=add;else S.cards.push({...pr,base:pr.img,img:await localized(pr,lang),id:Date.now()+Math.random(),qty:add,lang,foil:false});
    }catch{fail.push(n)}
   }
-  if(mk){S.decks.push({name,format,...deckNew});deck=S.decks.length-1}
-  save();render();say('Lista añadida');if(fail.length)alert('No se han podido añadir:\n'+fail.join('\n'));
- }),
- orig:()=>job(async()=>{
-  if(!confirm('Cambiará la edición e imagen de todas las cartas, salvo las marcadas como excepción. ¿Seguir?'))return;
-  undo=JSON.stringify(S);
-  const names=[...new Set([...S.cards.filter(c=>!c.keep).map(c=>c.name),...S.decks.flatMap(d=>Object.keys({...d.main,...d.side,...d.maybe}))])],multi=[],fail=[];
-  let i=0;
-  for(const n of names){
-   say(`Buscando ${++i} de ${names.length}: ${n}`);
-   try{
-    const o=await original(n);S.names[n]=o;
-    for(const c of S.cards.filter(c=>c.name===n&&!c.keep)){
-     Object.assign(c,{set:o.set,cn:o.cn,base:o.img,img:await localized(o,c.lang)});
-     if(c.up&&c.up.set===o.set&&c.up.cn===o.cn)delete c.up;
-     if(o.arts>1&&!multi.includes(n))multi.push(n);
-    }
-   }catch{fail.push(n)}
-  }
-  save();render();alert('Hecho.'+(multi.length?'\nCon varias ilustraciones en su edición original (revísalas): '+multi.join(', '):'')+(fail.length?'\nSin cambiar: '+fail.join(', '):''));
+  if(mk){await ensureOrig([...new Set(Object.values(deckNew).flatMap(Object.keys))]);S.decks.push({name,format,...deckNew});deck=S.decks.length-1}
+  save();render();say('Lista añadida');if(fail.length||multi.length)alert((multi.length?'Con varias ilustraciones originales, revísalas: '+multi.join(', ')+'\n':'')+(fail.length?'No se han podido añadir: '+fail.join(', '):''));
  }),
  undo:()=>{if(busy||!undo)return;S=JSON.parse(undo);undo='';save();render()},
  chg:()=>{const c=$('#dlg').cur;$('#dlg').close();pick(c.name,async p=>{Object.assign(c,{set:p.set,cn:p.cn,base:p.img,img:await localized(p,c.lang),keep:true});save();render();edit(c)})},
@@ -249,9 +241,19 @@ const actions={
  view:()=>{list=!list;render()},
  close:()=>$('#dlg').close(),
  pick:b=>$('#dlg').pick(+b.dataset.i),
- cadd:()=>{const n=$('#cname').value.trim();if(n)pick(n,p=>{const c={...p,id:Date.now(),qty:1,lang:'en',cond:'NM',foil:false};if(typeof fold==='number')c.folder=fold;S.cards.push(c);S.names[p.name]??=p;save();render();edit(c)})},
+ cadd:()=>job(async()=>{
+  const n=$('#cname').value.trim();if(!n)return;say('Buscando…');
+  const name=(await resolve([n]))[n.toLowerCase()];if(!name)return say('No encuentro esa carta');
+  const o=await original(name);S.names[name]=o;
+  const add=p=>{const c={...p,id:Date.now(),qty:1,lang:'en',foil:false};if(typeof fold==='number')c.folder=fold;S.cards.push(c);save();render();edit(c)};
+  if(o.arts>1)pick(name,add,(await prints(name)).filter(p=>p.set===o.set));else add(o);
+ }),
  tap:b=>{const id=+b.dataset.id;if(sel.has(id))return edit(S.cards.find(c=>c.id===id));sel.add(id);b.classList.add('sel');upSel()},
  unsel:b=>{const el=b.closest('.c');sel.delete(+el.dataset.id);el.classList.remove('sel');upSel()},
+ qty:b=>{const c=$('#dlg').cur;c.qty=Math.max(1,c.qty+ +b.dataset.d);$('#eq').value=c.qty;save();renderCol()},
+ sort:async()=>{sort=(sort+1)%SORTS.length;store('mtg-sort',sort);page=0;renderCol();
+  const miss=[...new Set(S.cards.map(c=>c.name))].filter(n=>!S.names[n]?.col);
+  if(sort&&miss.length){say('Cargando datos de las cartas…');await resolve(miss);store('mtg',S);renderCol()}},
  selnone:()=>{sel.clear();renderCol()},
  selpage:()=>{document.querySelectorAll('#col .c').forEach(el=>{sel.add(+el.dataset.id);el.classList.add('sel')});upSel()},
  page:b=>{page+=+b.dataset.d;renderCol();$('#col').scrollIntoView()},
@@ -260,7 +262,7 @@ const actions={
  fsave:()=>{const d=$('#dlg'),name=$('#fn').value.trim(),color=$('#fc').value;if(!name)return;const f=S.folders.find(x=>x.id===d.fid);if(f)Object.assign(f,{name,color});else S.folders.push({id:Date.now(),name,color});save();d.close();renderCol()},
  fdel:()=>{const id=$('#dlg').fid;if(!confirm('¿Borrar la carpeta? Las cartas no se borran.'))return;S.folders=S.folders.filter(f=>f.id!==id);S.cards.forEach(c=>{if(c.folder===id)delete c.folder});fold='all';save();$('#dlg').close();renderCol()},
  ok:async()=>{const c=$('#dlg').cur,lang=$('#el').value,p=S.names[c.name];
-  Object.assign(c,{qty:Math.max(1,+$('#eq').value||1),cond:$('#ec').value,foil:$('#ef').checked,keep:$('#ek').checked});
+  Object.assign(c,{qty:Math.max(1,+$('#eq').value||1),foil:$('#ef').checked});
   if(lang!==c.lang){c.base??=c.img;c.img=await localized({...c,img:c.base},lang);c.lang=lang}
   save();$('#dlg').close();render()},
  up:()=>{const c=$('#dlg').cur;$('#dlg').close();pick(c.name,p=>{c.up=p;save();render();edit(c)})},
@@ -271,12 +273,12 @@ const actions={
  deld:()=>{if(confirm('¿Borrar este mazo?')){S.decks.splice(deck,1);deck=0;save();render()}},
  dadd:async()=>{const n=$('#dname').value.trim(),q=Math.max(1,+$('#dqty').value||1),z=$('#dzone').value,d=S.decks[deck];if(!n)return;
   const name=(await resolve([n]))[n.toLowerCase()];if(!name)return say('No encuentro esa carta');
-  d[z][name]=(d[z][name]||0)+q;save();render();$('#dzone').value=z;$('#dname').focus()},
+  await ensureOrig([name]);d[z][name]=(d[z][name]||0)+q;save();render();$('#dzone').value=z;$('#dname').focus()},
  plus:b=>step(b,1),minus:b=>step(b,-1),
  imp:async()=>{const rows=parse($('#txt').value),d=S.decks[deck],f=await resolve(rows.map(r=>r[2])),bad=[],nd={main:{},side:{},maybe:{}};
   for(const [z,q,n] of rows){const name=f[n.toLowerCase()]||f[n.split('//')[0].trim().toLowerCase()];if(name)nd[z][name]=(nd[z][name]||0)+q;else bad.push(n)}
   if(bad.length)return alert('No he cambiado el mazo. Revisa:\n'+bad.join('\n'));
-  Object.assign(d,nd);save();render();say('Mazo importado')},
+  await ensureOrig([...new Set(Object.values(nd).flatMap(Object.keys))]);Object.assign(d,nd);save();render();say('Mazo importado')},
  push:()=>sync(true),pull:()=>sync(false),
  exp:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='coleccion.json';a.click()}
 };
@@ -291,8 +293,6 @@ document.addEventListener('change',async e=>{
  const t=e.target;
  try{
   if(t.id==='font'){fnt=t.value;store('mtg-font',fnt);font()}
-  if(t.id==='skip'){skip=t.checked;store('mtg-skip',skip)}
-  if(t.id==='per'){per=+t.value;page=0;store('mtg-per',per);renderCol()}
   if(t.id==='moveto'&&t.value!=='')move(sel,+t.value);
   if(t.id==='dsel'){deck=+t.value;render()}
   if(t.id==='group'){group=t.value;render()}
