@@ -30,7 +30,8 @@ dialog{background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-ra
 .n,.st{position:absolute;bottom:3px;right:3px;background:#000c;color:#fff;border-radius:4px;padding:0 4px;pointer-events:none}.st{right:auto;left:3px;color:var(--ac)}
 h1{font-size:1.25rem;margin:0 0 4px}.row{margin:5px 0}#selbar:empty{display:none}
 .big{display:block;width:min(260px,70vw);margin:0 auto;border-radius:4.5%}
-.n{font-size:1.6rem;line-height:1.3;padding:0 8px;border-radius:8px}
+.n,.st{font-size:17px;font-weight:400}
+.one{flex-wrap:nowrap}.one input,.one select,.one button{padding:6px;font-size:.9rem;white-space:nowrap}.one .grow{flex:1;min-width:0}
 </style>
 </head>
 <body>
@@ -95,7 +96,7 @@ async function resolve(names){
 const opts=(a,v)=>a.map(o=>`<option${o===v?' selected':''}>${o}</option>`).join('');
 const owned=n=>S.cards.filter(c=>c.name===n).reduce((s,c)=>s+c.qty,0);
 const kind=n=>{const t=S.names[n]?.type||'';return ['Land','Creature','Instant','Sorcery','Artifact','Enchantment'].find(k=>t.split('//')[0].includes(k))||'Otras'};
-const searchBox=id=>`<input id="${id}" list="ac" placeholder="Nombre de la carta (en inglés)" autocomplete="off" data-ac>`;
+const searchBox=id=>`<input class="grow" id="${id}" list="ac" placeholder="Carta" autocomplete="off" data-ac>`;
 
 const FMT=['Todas','Pauper','Pauper+','Premodern'];let fmt=0,legal=false;
 function inFmt(c){if(!fmt)return true;const l=S.names[c.name]?.leg;return !!l&&(fmt===1?l.pau&&!l.pre:fmt===2?l.pau:l.pre)}
@@ -104,27 +105,32 @@ function colGrid(){
  const pages=Math.max(1,Math.ceil(cs.length/per));page=Math.min(page,pages-1);
  const pager=pages>1?`<div class="row" style="justify-content:center"><button data-a="page" data-d="-1" aria-label="Anterior"${page?'':' disabled'}>‹</button>${page+1} / ${pages}<button data-a="page" data-d="1" aria-label="Siguiente"${page<pages-1?'':' disabled'}>›</button></div>`:'';
  const cards=cs.slice(page*per,(page+1)*per).map(c=>`<div class="c" data-a="tap" data-id="${c.id}" title="${esc(c.name)} (${esc(c.set.toUpperCase())}, ${esc(c.lang)})"><img loading="lazy" src="${esc(c.img)}" alt="${esc(c.name)}">${c.qty>1?`<b class="n">×${c.qty}</b>`:''}${c.up?'<b class="st">★</b>':''}</div>`).join('');
- return `${pager}<div class="grid col">${cards||'<p class="mut">No hay cartas aquí.</p>'}</div>${pager}`;
+ return `${pager}<div class="grid col">${cards||'<p class="mut">No hay cartas aquí.</p>'}${pages>1?'<div style="aspect-ratio:63/88"></div>'.repeat(per-Math.min(per,cs.length-page*per)):''}</div>${pager}`;
 }
 const renderCol=()=>{$('#col').innerHTML=colGrid()};
+let dimp=false;
+const deckText=d=>['main','side','maybe'].map((z,i)=>(i?['','Sideboard','Maybeboard'][i]+'\n':'')+Object.entries(d[z]).map(([n,q])=>q+' '+n).join('\n')).join('\n\n');
+const deckImg=n=>S.cards.find(c=>c.name===n)?.img||S.names[n]?.img||'';
 function deckView(){
- let h=`<div class="row"><select id="dsel">${S.decks.map((d,i)=>`<option value="${i}"${i===deck?' selected':''}>${esc(d.name)} (${esc(d.format)})</option>`).join('')}</select><button data-a="new">Nuevo mazo</button></div>`;
  const d=S.decks[deck];
+ let h=`<div class="row one">${d?`<select id="dsel" class="grow" aria-label="Mazo">${S.decks.map((x,i)=>`<option value="${i}"${i===deck?' selected':''}>${esc(x.name)} (${esc(x.format)})</option>`).join('')}</select><button data-a="ren">Renombrar</button><button data-a="deld">Borrar</button>`:''}<button data-a="new">Nuevo</button></div>`;
  if(!d)return h+'<p class="mut">Crea tu primer mazo.</p>';
- h+=`<div class="row">${searchBox('dname')}<input id="dqty" type="number" min="1" value="1" style="width:64px"><select id="dzone">${opts(['main','side','maybe'],'main')}</select><button data-a="dadd">Añadir</button></div>
- <div class="row">Agrupar por <select id="group"><option value="type">tipo</option><option value="cmc"${group==='cmc'?' selected':''}>coste</option></select><button data-a="ren">Renombrar</button><button data-a="deld">Borrar mazo</button></div>`;
+ h+=`<div class="row one">${searchBox('dname')}<input id="dqty" type="number" min="1" value="1" aria-label="Cantidad" style="width:42px"><select id="dzone" aria-label="Zona">${opts(['main','side','maybe'],'main')}</select><button data-a="dadd">Añadir</button><button data-a="dimp">Importar</button></div>
+ <div id="dimpbox"${dimp?'':' hidden'}><textarea id="txt" placeholder="Pega aquí la lista entera"></textarea><div class="row"><button data-a="imp">Importar lista</button><button data-a="copy">Copiar mazo actual</button></div></div>`;
  for(const [z,title,goal] of [['main','Mainboard',60],['side','Sideboard',15],['maybe','Maybeboard']]){
   const es=Object.entries(d[z]),groups={};
-  h+=`<h2>${title}: ${es.reduce((s,e)=>s+e[1],0)}${goal?' de '+goal:''}</h2>`;
-  for(const e of es.sort((a,b)=>a[0].localeCompare(b[0]))){const k=group==='cmc'?'Coste '+(S.names[e[0]]?.cmc??'?'):kind(e[0]);(groups[k]??=[]).push(e)}
-  for(const k of Object.keys(groups).sort()){
-   h+=`<small>${k}</small><div class="grid">${groups[k].map(([n,q])=>{
-    const img=S.cards.find(c=>c.name===n)?.img||S.names[n]?.img||'',need=(d.main[n]||0)+(d.side[n]||0);
-    return `<div class="c" data-z="${z}" data-n="${esc(n)}"><img loading="lazy" src="${esc(img)}" alt="${esc(n)}"><div>${q}× ${esc(n)}<br><small>tienes ${owned(n)}${z!=='maybe'&&owned(n)<need?', faltan '+(need-owned(n)):''}</small><div class="row"><button data-a="minus" aria-label="Quitar una">−</button><button data-a="plus" aria-label="Añadir una">+</button><select data-move aria-label="Mover"><option value="">Mover</option>${opts(['main','side','maybe'].filter(x=>x!==z))}</select></div></div></div>`}).join('')}</div>`;
-  }
+  h+=`<h2>${title}: ${es.reduce((t,e)=>t+e[1],0)}${goal?' de '+goal:''}</h2>`;
+  for(const e of es.sort((a,b)=>a[0].localeCompare(b[0])))(groups[kind(e[0])]??=[]).push(e);
+  for(const k of Object.keys(groups).sort())h+=`<small>${k}</small><div class="grid col">${groups[k].map(([n,q])=>{
+   const miss=z==='maybe'?0:(d.main[n]||0)+(d.side[n]||0)-owned(n);
+   return `<div class="c" data-a="dcard" data-z="${z}" data-n="${esc(n)}" title="${esc(n)}"><img loading="lazy" src="${esc(deckImg(n))}" alt="${esc(n)}">${q>1?`<b class="n">×${q}</b>`:''}${miss>0?`<b class="st">−${miss}</b>`:''}</div>`}).join('')}</div>`;
  }
- const txt=['main','side','maybe'].map((z,i)=>(i?['','Sideboard','Maybeboard'][i]+'\n':'')+Object.entries(d[z]).map(([n,q])=>q+' '+n).join('\n')).join('\n\n');
- return h+`<h2>Importar o exportar lista</h2><textarea id="txt">${esc(txt)}</textarea><div class="row"><button data-a="imp">Sustituir mazo por este texto</button></div>`;
+ return h;
+}
+function deckCard(z,n){
+ const d=$('#dlg'),q=S.decks[deck][z][n];d.dataset.z=z;d.dataset.n=n;
+ d.innerHTML=`<h2 tabindex="-1" autofocus>${esc(n)}</h2><img class="big" src="${esc(deckImg(n))}" alt="${esc(n)}"><p>Tienes ${owned(n)}</p><div class="row"><button data-a="dq" data-d="-1" aria-label="Quitar una">−</button>${q}<button data-a="dq" data-d="1" aria-label="Añadir una">+</button><select data-move aria-label="Mover"><option value="">Mover a…</option>${opts(['main','side','maybe'].filter(x=>x!==z))}</select><button data-a="close">Cerrar</button></div>`;
+ if(!d.open)d.showModal();
 }
 function dataView(){
  return `<h2>Sincronizar con GitHub</h2><p class="mut">Repositorio privado (usuario/repositorio) y token. Se guardan solo en este navegador.</p>
@@ -136,7 +142,7 @@ function dataView(){
 function render(){
  $('#nav').innerHTML=[['col','Colección'],['decks','Mazos'],['data','Datos']].map(([k,t])=>`<button data-a="tab" data-t="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
  $('#app').className=list?'list':'';
- $('#app').innerHTML=tab==='col'?`<div class="row"><input id="filter" placeholder="Buscar" value="${esc(filter)}" style="flex:1;min-width:0"><button data-a="fmt" aria-label="Formato">${FMT[fmt]}</button><button data-a="sort" aria-label="Orden">${SORTS[sort]}</button><button data-a="more" aria-label="Añadir o importar">+</button></div><div id="addbox"${adding?'':' hidden'}><div class="row">${searchBox('cname')}<button data-a="cadd">Añadir</button></div>${tools()}</div><div id="col">${colGrid()}</div>`:tab==='decks'?deckView():dataView();
+ $('#app').innerHTML=tab==='col'?`<div class="row"><input id="filter" placeholder="Buscar" value="${esc(filter)}" style="flex:1;min-width:0"><button data-a="fmt" aria-label="Formato">${FMT[fmt]}</button><button data-a="sort" aria-label="Orden">${SORTS[sort]}</button><button data-a="more" aria-label="Añadir o importar">+</button></div><div id="addbox"${adding?'':' hidden'}><div class="row one">${searchBox('cname')}<button data-a="cadd">Añadir</button><button data-a="bulkbox">Importar</button></div>${tools()}</div><div id="col">${colGrid()}</div>`:tab==='decks'?deckView():dataView();
 }
 function edit(c){
  const d=$('#dlg');d.cur=c;
@@ -197,7 +203,7 @@ async function ensureOrig(names){
  for(const n of m){say(`Buscando edición original ${++i} de ${m.length}`);try{S.names[n]=await original(n)}catch{}}
 }
 let importing=false;
-const tools=()=>`<div class="row"><button data-a="bulkbox">Importar</button></div><div id="impbox"${importing?'':' hidden'}><textarea id="bulk" placeholder="Pega aquí la lista (4 Lightning Bolt…)"></textarea>
+const tools=()=>`<div id="impbox"${importing?'':' hidden'}><textarea id="bulk" placeholder="Pega aquí la lista (4 Lightning Bolt…)"></textarea>
 <div class="row"><label><input id="bdeck" type="checkbox"> Crear también el mazo</label><input id="bname" placeholder="Nombre del mazo"><select id="bfmt">${opts(['Pauper','Premodern'])}</select></div><div class="row"><button data-a="review">Revisar lista</button></div></div>
 <div class="row">${undo?'<button data-a="undo">Deshacer importación</button>':''}</div>`;
 async function job(f){if(busy)return say('Espera a que termine');busy=true;try{await f()}finally{busy=false}}
@@ -250,7 +256,7 @@ const actions={
  sort:async b=>{sort=(sort+1)%SORTS.length;b.textContent=SORTS[sort];store('mtg-sort',sort);page=0;renderCol();
   const miss=[...new Set(S.cards.map(c=>c.name))].filter(n=>!S.names[n]?.col);
   if(sort&&miss.length){say('Cargando datos de las cartas…');await resolve(miss);store('mtg',S);renderCol()}},
- page:b=>{page+=+b.dataset.d;renderCol();$('#col').scrollIntoView()},
+ page:b=>{page+=+b.dataset.d;renderCol()},
  ok:async()=>{const c=$('#dlg').cur;
   Object.assign(c,{qty:Math.max(1,+$('#eq').value||1),foil:$('#ef').checked});
   save();$('#dlg').close();render()},
@@ -263,15 +269,17 @@ const actions={
  dadd:async()=>{const n=$('#dname').value.trim(),q=Math.max(1,+$('#dqty').value||1),z=$('#dzone').value,d=S.decks[deck];if(!n)return;
   const name=(await resolve([n]))[n.toLowerCase()];if(!name)return say('No encuentro esa carta');
   await ensureOrig([name]);d[z][name]=(d[z][name]||0)+q;save();render();$('#dzone').value=z;$('#dname').focus()},
- plus:b=>step(b,1),minus:b=>step(b,-1),
- imp:async()=>{const rows=parse($('#txt').value),d=S.decks[deck],f=await resolve(rows.map(r=>r[2])),bad=[],nd={main:{},side:{},maybe:{}};
+ dcard:b=>deckCard(b.dataset.z,b.dataset.n),
+ dq:b=>{const d=$('#dlg'),{z,n}=d.dataset,o=S.decks[deck][z];o[n]+=+b.dataset.d;if(o[n]<1)delete o[n];save();render();if(o[n])deckCard(z,n);else d.close()},
+ dimp:()=>{dimp=!dimp;$('#dimpbox').hidden=!dimp},
+ copy:()=>navigator.clipboard.writeText(deckText(S.decks[deck])).then(()=>say('Lista copiada')),
+ imp:async()=>{if(!$('#txt').value.trim())return say('Pega una lista primero');{const x=S.decks[deck];if(Object.keys({...x.main,...x.side,...x.maybe}).length&&!confirm('¿Sustituir el mazo por esta lista?'))return}const rows=parse($('#txt').value),d=S.decks[deck],f=await resolve(rows.map(r=>r[2])),bad=[],nd={main:{},side:{},maybe:{}};
   for(const [z,q,n] of rows){const name=f[n.toLowerCase()]||f[n.split('//')[0].trim().toLowerCase()];if(name)nd[z][name]=(nd[z][name]||0)+q;else bad.push(n)}
   if(bad.length)return alert('No he cambiado el mazo. Revisa:\n'+bad.join('\n'));
-  await ensureOrig([...new Set(Object.values(nd).flatMap(Object.keys))]);Object.assign(d,nd);save();render();say('Mazo importado')},
+  await ensureOrig([...new Set(Object.values(nd).flatMap(Object.keys))]);Object.assign(d,nd);dimp=false;save();render();say('Mazo importado')},
  push:()=>sync(true),pull:()=>sync(false),
  exp:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='coleccion.json';a.click()}
 };
-function step(b,n){const {z,n:name}=b.closest('.c').dataset,o=S.decks[deck][z];o[name]+=n;if(o[name]<1)delete o[name];save();render()}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(b)try{await actions[b.dataset.a](b)}catch(x){say('Error: '+x.message)}});
 document.addEventListener('input',e=>{
  const t=e.target;
@@ -283,8 +291,8 @@ document.addEventListener('change',async e=>{
  try{
   if(t.id==='font'){fnt=t.value;store('mtg-font',fnt);font()}
   if(t.id==='dsel'){deck=+t.value;render()}
-  if(t.id==='group'){group=t.value;render()}
-  if('move' in t.dataset&&t.value){const {z,n}=t.closest('.c').dataset,d=S.decks[deck];d[t.value][n]=(d[t.value][n]||0)+d[z][n];delete d[z][n];save();render()}
+  
+  if('move' in t.dataset&&t.value){const {z,n}=$('#dlg').dataset,d=S.decks[deck];d[t.value][n]=(d[t.value][n]||0)+d[z][n];delete d[z][n];$('#dlg').close();save();render()}
   if(t.id==='file'&&t.files[0]){const x=valid(JSON.parse(await t.files[0].text()));if(confirm('¿Sustituir todos los datos por esta copia?')){S=x;deck=0;save();render()}}
  }catch(x){say('Error: '+x.message)}
 });
