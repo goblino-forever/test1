@@ -17,6 +17,7 @@ textarea{width:100%;min-height:150px}
 .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
 .c{min-width:0;font-size:.8rem}.c img{width:100%;aspect-ratio:63/88;border-radius:4.5%;display:block;cursor:pointer;background:var(--ln)}
+.c{position:relative;cursor:pointer}.c.sel{outline:3px solid var(--ac);border-radius:6px}.tick{display:none;position:absolute;top:4px;right:4px;background:var(--ac)!important;color:var(--bg)!important}.sel .tick{display:block}#bar{position:sticky;top:0;z-index:1;background:var(--bg)}.f{border-width:3px;white-space:nowrap}@media(max-width:600px){#folders{flex-wrap:nowrap;overflow-x:auto}}
 .c .row{gap:3px;margin:4px 0}.c button,.c select{padding:2px 8px}
 .list .grid{display:block}.list .c{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--ln)}.list .c img{width:34px}
 small,.mut{color:var(--mut)}
@@ -38,6 +39,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{say('No se ha podido guardar en este navegador')}};
 let S=load('mtg',{cards:[],decks:[],names:{},updated:0}),G=load('mtg-gh',{repo:'',token:'',sha:'',synced:0});
+S.folders??=[];
+let fold='all',page=0,per=load('mtg-per',60),drag=null;const sel=new Set();
 let tab='col',deck=0,filter='',list=false,group='type',timer;
 const save=()=>{S.updated=Date.now();store('mtg',S)};
 function say(t){const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>m.hidden=true,4000)}
@@ -79,10 +82,31 @@ const owned=n=>S.cards.filter(c=>c.name===n).reduce((s,c)=>s+c.qty,0);
 const kind=n=>{const t=S.names[n]?.type||'';return ['Land','Creature','Instant','Sorcery','Artifact','Enchantment'].find(k=>t.split('//')[0].includes(k))||'Otras'};
 const searchBox=id=>`<input id="${id}" list="ac" placeholder="Nombre de la carta (en inglés)" autocomplete="off" data-ac>`;
 
-function colGrid(){
- const cs=S.cards.filter(c=>c.name.toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));
- return cs.map(c=>`<div class="c"><img loading="lazy" src="${esc(c.img)}" data-a="edit" data-id="${c.id}" alt="${esc(c.name)}"><div>${c.qty}× ${esc(c.name)}<br><small>${esc(c.set.toUpperCase())}, ${esc(c.lang)}, ${esc(c.cond)}${c.foil?', foil':''}${c.up?', ★ mejorar a '+esc(c.up.set.toUpperCase()):''}</small></div></div>`).join('')||'<p class="mut">No hay cartas. Escribe un nombre arriba y elige edición.</p>';
+function selBar(){
+ const n=S.cards.filter(c=>sel.has(c.id)).length;
+ return n?`<b>${n} seleccionadas</b><select id="moveto" aria-label="Mover a carpeta"><option value="">Mover a…</option><option value="0">Sin carpeta</option>${S.folders.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select><button data-a="selnone">Quitar selección</button>`:'<small>Toca para seleccionar y vuelve a tocar para editar.</small>';
 }
+function colGrid(){
+ if(typeof fold==='number'&&!S.folders.some(f=>f.id===fold))fold='all';
+ const of=c=>S.folders.find(f=>f.id===c.folder);
+ const inF=k=>S.cards.filter(c=>k==='all'||(k==='none'?!of(c):c.folder===k));
+ const cs=inF(fold).filter(c=>c.name.toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));
+ const pages=Math.max(1,Math.ceil(cs.length/per));page=Math.min(page,pages-1);
+ const chip=(k,name,color)=>`<button class="f${fold===k?' on':''}" data-a="folder" data-f="${k}" style="border-color:${esc(color)}">${esc(name)} (${inF(k).reduce((t,c)=>t+c.qty,0)})</button>`;
+ const pager=`<div class="row"><button data-a="page" data-d="-1"${page?'':' disabled'}>Anterior</button>Página ${page+1} de ${pages}<button data-a="page" data-d="1"${page<pages-1?'':' disabled'}>Siguiente</button></div>`;
+ const fine=matchMedia('(pointer:fine)').matches;
+ const cards=cs.slice(page*per,(page+1)*per).map(c=>`<div class="c${sel.has(c.id)?' sel':''}" data-a="tap" data-id="${c.id}" draggable="${fine}"${of(c)?` style="border-bottom:4px solid ${esc(of(c).color)}"`:''}><button class="tick" data-a="unsel" aria-label="Deseleccionar">✓</button><img loading="lazy" draggable="false" src="${esc(c.img)}" alt="${esc(c.name)}"><div>${c.qty}× ${esc(c.name)}<br><small>${esc(c.set.toUpperCase())}, ${esc(c.lang)}, ${esc(c.cond)}${c.foil?', foil':''}${c.up?', ★ mejorar a '+esc(c.up.set.toUpperCase()):''}</small></div></div>`).join('');
+ return `<div id="bar"><div class="row" id="folders">${chip('all','Todas','var(--ln)')}${chip('none','Sin carpeta','var(--ln)')}${S.folders.map(f=>chip(f.id,f.name,f.color)).join('')}<button data-a="fnew">+ Carpeta</button>${typeof fold==='number'?'<button data-a="fedit">Editar carpeta</button>':''}</div><div class="row" id="selbar">${selBar()}</div></div>
+ <div class="row"><button data-a="selpage">Seleccionar la página</button><select id="per" aria-label="Cartas por página"><option value="60">60 por página</option><option value="120"${per===120?' selected':''}>120 por página</option></select></div>
+ ${pager}<div class="grid">${cards||'<p class="mut">No hay cartas aquí.</p>'}</div>${pager}`;
+}
+function folderDialog(f){
+ const d=$('#dlg');d.fid=f?.id;
+ d.innerHTML=`<h2>${f?'Editar':'Nueva'} carpeta</h2><div class="row"><input id="fn" placeholder="Nombre" value="${esc(f?.name||'')}"><input id="fc" type="color" aria-label="Color" value="${esc(f?.color||'#2f6b4f')}" style="width:60px;height:40px"></div><div class="row"><button data-a="fsave">Guardar</button>${f?'<button data-a="fdel">Borrar carpeta</button>':''}<button data-a="close">Cancelar</button></div>`;
+ d.showModal();
+}
+const renderCol=()=>{$('#col').innerHTML=colGrid()},upSel=()=>{$('#selbar').innerHTML=selBar()};
+function move(ids,f){S.cards.forEach(c=>{if(ids.has(c.id)){if(f)c.folder=f;else delete c.folder}});sel.clear();save();renderCol();say('Cartas movidas')}
 function deckView(){
  let h=`<div class="row"><select id="dsel">${S.decks.map((d,i)=>`<option value="${i}"${i===deck?' selected':''}>${esc(d.name)} (${esc(d.format)})</option>`).join('')}</select><button data-a="new">Nuevo mazo</button></div>`;
  const d=S.decks[deck];
@@ -112,7 +136,7 @@ function dataView(){
 function render(){
  $('#nav').innerHTML=[['col','Colección'],['decks','Mazos'],['data','Datos']].map(([k,t])=>`<button data-a="tab" data-t="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')+`<button data-a="view">${list?'Ver imágenes':'Ver lista'}</button>`;
  $('#app').className=list?'list':'';
- $('#app').innerHTML=tab==='col'?`<div class="row">${searchBox('cname')}<button data-a="cadd">Elegir edición</button></div><div class="row"><input id="filter" placeholder="Filtrar mi colección" value="${esc(filter)}"></div>${tools()}<div class="grid" id="col">${colGrid()}</div>`:tab==='decks'?deckView():dataView();
+ $('#app').innerHTML=tab==='col'?`<div class="row">${searchBox('cname')}<button data-a="cadd">Elegir edición</button></div><div class="row"><input id="filter" placeholder="Filtrar mi colección" value="${esc(filter)}"></div>${tools()}<div id="col">${colGrid()}</div>`:tab==='decks'?deckView():dataView();
 }
 function edit(c){
  const d=$('#dlg');d.cur=c;
@@ -140,7 +164,7 @@ async function gh(method,body,raw){
  if(!r.ok)throw Error('GitHub '+r.status);
  return r.json();
 }
-function valid(x){if(!Array.isArray(x?.cards)||!Array.isArray(x.decks))throw Error('el archivo no es una copia válida');x.names??={};return x}
+function valid(x){if(!Array.isArray(x?.cards)||!Array.isArray(x.decks))throw Error('el archivo no es una copia válida');x.names??={};x.folders??=[];return x}
 async function sync(up){
  G.repo=$('#repo').value.trim().replace(/^.*github\.com[\/:]/i,'').replace(/^\/+|\/+$/g,'').replace(/\.git$/i,'');
  G.token=$('#token').value.replace(/\s/g,'');
@@ -225,8 +249,16 @@ const actions={
  view:()=>{list=!list;render()},
  close:()=>$('#dlg').close(),
  pick:b=>$('#dlg').pick(+b.dataset.i),
- cadd:()=>{const n=$('#cname').value.trim();if(n)pick(n,p=>{const c={...p,id:Date.now(),qty:1,lang:'en',cond:'NM',foil:false};S.cards.push(c);S.names[p.name]??=p;save();render();edit(c)})},
- edit:b=>edit(S.cards.find(c=>c.id==b.dataset.id)),
+ cadd:()=>{const n=$('#cname').value.trim();if(n)pick(n,p=>{const c={...p,id:Date.now(),qty:1,lang:'en',cond:'NM',foil:false};if(typeof fold==='number')c.folder=fold;S.cards.push(c);S.names[p.name]??=p;save();render();edit(c)})},
+ tap:b=>{const id=+b.dataset.id;if(sel.has(id))return edit(S.cards.find(c=>c.id===id));sel.add(id);b.classList.add('sel');upSel()},
+ unsel:b=>{const el=b.closest('.c');sel.delete(+el.dataset.id);el.classList.remove('sel');upSel()},
+ selnone:()=>{sel.clear();renderCol()},
+ selpage:()=>{document.querySelectorAll('#col .c').forEach(el=>{sel.add(+el.dataset.id);el.classList.add('sel')});upSel()},
+ page:b=>{page+=+b.dataset.d;renderCol();$('#col').scrollIntoView()},
+ folder:b=>{const k=b.dataset.f;fold=k==='all'||k==='none'?k:+k;page=0;sel.clear();renderCol()},
+ fnew:()=>folderDialog(),fedit:()=>folderDialog(S.folders.find(f=>f.id===fold)),
+ fsave:()=>{const d=$('#dlg'),name=$('#fn').value.trim(),color=$('#fc').value;if(!name)return;const f=S.folders.find(x=>x.id===d.fid);if(f)Object.assign(f,{name,color});else S.folders.push({id:Date.now(),name,color});save();d.close();renderCol()},
+ fdel:()=>{const id=$('#dlg').fid;if(!confirm('¿Borrar la carpeta? Las cartas no se borran.'))return;S.folders=S.folders.filter(f=>f.id!==id);S.cards.forEach(c=>{if(c.folder===id)delete c.folder});fold='all';save();$('#dlg').close();renderCol()},
  ok:async()=>{const c=$('#dlg').cur,lang=$('#el').value,p=S.names[c.name];
   Object.assign(c,{qty:Math.max(1,+$('#eq').value||1),cond:$('#ec').value,foil:$('#ef').checked,keep:$('#ek').checked});
   if(lang!==c.lang){c.base??=c.img;c.img=await localized({...c,img:c.base},lang);c.lang=lang}
@@ -252,7 +284,7 @@ function step(b,n){const {z,n:name}=b.closest('.c').dataset,o=S.decks[deck][z];o
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(b)try{await actions[b.dataset.a](b)}catch(x){say('Error: '+x.message)}});
 document.addEventListener('input',e=>{
  const t=e.target;
- if(t.id==='filter'){filter=t.value;$('#col').innerHTML=colGrid()}
+ if(t.id==='filter'){filter=t.value;page=0;$('#col').innerHTML=colGrid()}
  if('ac' in t.dataset){clearTimeout(timer);timer=setTimeout(async()=>{if(t.value.length<2)return;try{const j=await api('/cards/autocomplete?q='+encodeURIComponent(t.value),{},100);$('#ac').innerHTML=j.data.map(n=>`<option value="${esc(n)}">`).join('')}catch{}},250)}
 });
 document.addEventListener('change',async e=>{
@@ -260,12 +292,19 @@ document.addEventListener('change',async e=>{
  try{
   if(t.id==='font'){fnt=t.value;store('mtg-font',fnt);font()}
   if(t.id==='skip'){skip=t.checked;store('mtg-skip',skip)}
+  if(t.id==='per'){per=+t.value;page=0;store('mtg-per',per);renderCol()}
+  if(t.id==='moveto'&&t.value!=='')move(sel,+t.value);
   if(t.id==='dsel'){deck=+t.value;render()}
   if(t.id==='group'){group=t.value;render()}
   if('move' in t.dataset&&t.value){const {z,n}=t.closest('.c').dataset,d=S.decks[deck];d[t.value][n]=(d[t.value][n]||0)+d[z][n];delete d[z][n];save();render()}
   if(t.id==='file'&&t.files[0]){const x=valid(JSON.parse(await t.files[0].text()));if(confirm('¿Sustituir todos los datos por esta copia?')){S=x;deck=0;save();render()}}
  }catch(x){say('Error: '+x.message)}
 });
+document.addEventListener('dragstart',e=>{const c=e.target.closest?.('.c[data-id]');if(!c)return;const id=+c.dataset.id;drag=sel.has(id)?new Set(sel):new Set([id]);e.dataTransfer.setData('text','carta')});
+const dropOn=e=>drag&&e.target.closest?.('[data-f]:not([data-f=all])');
+document.addEventListener('dragover',e=>{if(dropOn(e))e.preventDefault()});
+document.addEventListener('drop',e=>{const t=dropOn(e);if(!t)return;e.preventDefault();move(drag,t.dataset.f==='none'?0:+t.dataset.f);drag=null});
+document.addEventListener('dragend',()=>drag=null);
 font();render();
 </script>
 </body>
