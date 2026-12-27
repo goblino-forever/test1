@@ -138,8 +138,12 @@ async function gh(method,body,raw){
 }
 function valid(x){if(!Array.isArray(x?.cards)||!Array.isArray(x.decks))throw Error('el archivo no es una copia válida');x.names??={};return x}
 async function sync(up){
- G.repo=$('#repo').value.trim();G.token=$('#token').value.trim();store('mtg-gh',G);
- const meta=await gh('GET');
+ G.repo=$('#repo').value.trim().replace(/^.*github\.com[\/:]/i,'').replace(/^\/+|\/+$/g,'').replace(/\.git$/i,'');
+ G.token=$('#token').value.replace(/\s/g,'');
+ if(!/^[\w.-]+\/[\w.-]+$/.test(G.repo))throw Error('en el repositorio escribe solo usuario/nombre');
+ if(!/^[\x21-\x7e]+$/.test(G.token))throw Error('el token está vacío o mal copiado');
+ $('#repo').value=G.repo;store('mtg-gh',G);
+ const meta=await gh('GET').catch(e=>{throw e.name==='TypeError'?Error('no se puede conectar con GitHub. Revisa el repositorio, la conexión y los bloqueadores'):e});
  if(up){
   if(meta&&meta.sha!==G.sha&&!confirm('En GitHub hay datos que este dispositivo no ha bajado. ¿Sobrescribirlos?'))return;
   let b='';for(const x of new TextEncoder().encode(JSON.stringify(S)))b+=String.fromCharCode(x);
