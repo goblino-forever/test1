@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mi carpeta de Magic</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Crimson+Text&family=EB+Garamond&family=Grenze+Gotisch:wght@500&family=IM+Fell+English&family=IM+Fell+English+SC&display=swap">
 <style>
 :root{--bg:#e9ece8;--card:#fff;--tx:#1d2420;--mut:#5d6a62;--ac:#2f6b4f;--ln:#c6cec8;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#18201c;--card:#222c27;--tx:#e6ebe7;--mut:#9aa9a0;--ac:#7fc4a0;--ln:#38463f}}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:1100px;padding:12px;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif}
-h1{font:700 1.4rem Georgia,serif;margin:4px 0 12px}h2{font-size:1.05rem;margin:18px 0 8px}
+body{margin:0 auto;max-width:1100px;padding:12px;background:var(--bg);color:var(--tx);font:17px/1.4 var(--ft)}
+h1{font:1.7rem var(--fh);margin:4px 0 12px}h2,#nav button,dialog b,summary{font-family:var(--fh)}summary{cursor:pointer}h2{font-size:1.15rem;margin:18px 0 8px}
 button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:6px 9px}
 button{cursor:pointer}button.on{background:var(--ac);color:var(--bg)}
 textarea{width:100%;min-height:150px}
@@ -48,8 +49,8 @@ function api(path,opt,gap=500){
  return r.then(x=>{if(!x.ok)throw Error('Scryfall '+x.status);return x.json()});
 }
 const info=c=>({name:c.name,set:c.set,cn:c.collector_number,img:(c.image_uris||c.card_faces[0].image_uris).normal,type:c.type_line||'',cmc:c.cmc||0});
-async function prints(name){
- let p='/cards/search?unique=prints&order=released&dir=asc&q='+encodeURIComponent(`!"${name}" game:paper`),out=[];
+async function prints(name,extra=''){
+ let p='/cards/search?unique=prints&order=released&dir=asc&q='+encodeURIComponent(`!"${name}" game:paper${extra}`),out=[];
  while(p){const j=await api(p);out.push(...j.data);p=j.has_more?j.next_page.replace('https://api.scryfall.com',''):null}
  return out.map(info);
 }
@@ -105,28 +106,31 @@ function dataView(){
  return `<h2>Sincronizar con GitHub</h2><p class="mut">Repositorio privado (usuario/repositorio) y token. Se guardan solo en este navegador.</p>
  <div class="row"><input id="repo" placeholder="usuario/mtg-datos" value="${esc(G.repo)}"><input id="token" type="password" placeholder="Token" value="${esc(G.token)}"></div>
  <div class="row"><button data-a="push">Subir a GitHub</button><button data-a="pull">Bajar de GitHub</button></div>
+ <h2>Tipo de letra</h2><select id="font">${Object.entries(FONTS).map(([k,f])=>`<option value="${k}"${k===fnt?' selected':''}>${f[0]}</option>`).join('')}</select>
  <h2>Copia de seguridad</h2><div class="row"><button data-a="exp">Descargar copia</button><label>Restaurar <input type="file" id="file" accept=".json"></label></div>`;
 }
 function render(){
  $('#nav').innerHTML=[['col','Colección'],['decks','Mazos'],['data','Datos']].map(([k,t])=>`<button data-a="tab" data-t="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')+`<button data-a="view">${list?'Ver imágenes':'Ver lista'}</button>`;
  $('#app').className=list?'list':'';
- $('#app').innerHTML=tab==='col'?`<div class="row">${searchBox('cname')}<button data-a="cadd">Elegir edición</button></div><div class="row"><input id="filter" placeholder="Filtrar mi colección" value="${esc(filter)}"></div><div class="grid" id="col">${colGrid()}</div>`:tab==='decks'?deckView():dataView();
+ $('#app').innerHTML=tab==='col'?`<div class="row">${searchBox('cname')}<button data-a="cadd">Elegir edición</button></div><div class="row"><input id="filter" placeholder="Filtrar mi colección" value="${esc(filter)}"></div>${tools()}<div class="grid" id="col">${colGrid()}</div>`:tab==='decks'?deckView():dataView();
 }
 function edit(c){
  const d=$('#dlg');d.cur=c;
- d.innerHTML=`<h2>${esc(c.name)} (${esc(c.set.toUpperCase())})</h2><div class="row">Cantidad <input id="eq" type="number" min="1" value="${c.qty}" style="width:70px">Idioma <select id="el">${opts(['en','es','it','fr','de','pt','ja'],c.lang)}</select>Estado <select id="ec">${opts(['NM','EX','GD','LP','PL','PO'],c.cond)}</select><label><input id="ef" type="checkbox"${c.foil?' checked':''}> Foil</label></div>
- <div class="row"><button data-a="ok">Guardar</button><button data-a="up">Elegir edición objetivo</button>${c.up?'<button data-a="noup">Quitar objetivo</button>':''}<button data-a="del">Borrar</button><button data-a="close">Cerrar</button></div>${c.up?`<div class="c" style="width:160px"><img src="${esc(c.up.img)}" alt="Edición objetivo"></div>`:''}`;
+ d.innerHTML=`<h2>${esc(c.name)} (${esc(c.set.toUpperCase())})</h2><div class="row">Cantidad <input id="eq" type="number" min="1" value="${c.qty}" style="width:70px">Idioma <select id="el">${opts(['en','es','it','fr','de','pt','ja'],c.lang)}</select>Estado <select id="ec">${opts(['NM','EX','GD','LP','PL','PO'],c.cond)}</select><label><input id="ef" type="checkbox"${c.foil?' checked':''}> Foil</label><label><input id="ek" type="checkbox"${c.keep?' checked':''}> Excepción (no pasar a original)</label></div>
+ <div class="row"><button data-a="ok">Guardar</button><button data-a="chg">Cambiar edición</button><button data-a="up">Elegir edición objetivo</button>${c.up?'<button data-a="noup">Quitar objetivo</button>':''}<button data-a="del">Borrar</button><button data-a="close">Cerrar</button></div>${c.up?`<div class="c" style="width:160px"><img src="${esc(c.up.img)}" alt="Edición objetivo"></div>`:''}`;
  d.showModal();
 }
 function parse(t){
- let z='main';const out=[];
+ let z='main',pend=0;const out=[];
  for(let l of t.split('\n')){
-  l=l.trim();if(!l)continue;
-  if(/^(deck|main)/i.test(l)){z='main';continue}
-  if(/^side ?board:?$/i.test(l)){z='side';continue}
-  if(/^maybe ?board:?$/i.test(l)){z='maybe';continue}
+  l=l.replace(/(\s*[$€]\s*[\d.,]+|\s+[\d.,]+\s*(€|tix))+\s*$/,'').trim().replace(/^(side ?board|main ?deck|maybe ?board)\s*[[(]?\d*[\])]?:?$/i,'$1');
+  if(!l)continue;
+  if(/^(deck|main ?(deck|board)?)$/i.test(l)){z='main';continue}
+  if(/^side ?board$/i.test(l)){z='side';continue}
+  if(/^maybe ?board$/i.test(l)){z='maybe';continue}
+  if(/^\d+x?$/.test(l)){pend=parseInt(l);continue}
   const m=l.match(/^(SB:\s*)?(\d+)x?\s+(.+?)(\s+\([A-Za-z0-9]+\).*)?$/);
-  out.push(m?[m[1]?'side':z,+m[2],m[3]]:[z,1,l]);
+  out.push(m?[m[1]?'side':z,+m[2],m[3],true]:[z,pend||1,l,!!pend]);pend=0;
  }
  return out;
 }
@@ -157,7 +161,66 @@ async function sync(up){
  G.synced=S.updated;store('mtg-gh',G);render();say(up?'Subido':'Bajado');
 }
 
+const FONTS={antiguo:['Marco antiguo','Grenze Gotisch','Crimson Text'],grimorio:['Grimorio','IM Fell English SC','IM Fell English'],epico:['Épico','Cinzel','EB Garamond'],simple:['Sencillo','system-ui','system-ui']};
+let fnt=load('mtg-font','antiguo'),skip=load('mtg-skip',false),undo='',busy=false;
+function font(){const f=FONTS[fnt]||FONTS.antiguo;['--fh','--ft'].forEach((v,i)=>document.documentElement.style.setProperty(v,`"${f[i+1]}",serif`.replace('"system-ui"','system-ui')))}
+async function original(name){
+ const ps=await prints(name,' -is:promo').catch(()=>prints(name));
+ let a=skip?ps.filter(p=>p.set!=='lea'&&p.set!=='leb'):ps;if(!a.length)a=ps;
+ return {...a[0],arts:a.filter(p=>p.set===a[0].set).length};
+}
+const tools=()=>`<details><summary>Importar listas</summary><textarea id="bulk" placeholder="Pega aquí la lista (4 Lightning Bolt…)"></textarea>
+<div class="row"><select id="bmode"><option value="max">Compartir copias entre mazos</option><option value="sum">Sumar copias nuevas</option></select>Idioma <select id="blang">${opts(['en','es','it','fr','de','pt','ja'],'en')}</select><label><input id="borig" type="checkbox" checked> Edición original</label></div>
+<div class="row"><label><input id="bdeck" type="checkbox"> Crear también el mazo</label><input id="bname" placeholder="Nombre del mazo"><select id="bfmt">${opts(['Pauper','Premodern'])}</select></div><div class="row"><button data-a="review">Revisar lista</button></div></details>
+<div class="row"><button data-a="orig">Pasar todo a edición original</button><label><input id="skip" type="checkbox"${skip?' checked':''}> Saltar Alpha y Beta</label>${undo?'<button data-a="undo">Deshacer cambio masivo</button>':''}</div>`;
+async function job(f){if(busy)return say('Espera a que termine');busy=true;try{await f()}finally{busy=false}}
 const actions={
+ review:()=>job(async()=>{
+  const t=$('#bulk').value;if(/^\s*https?:/.test(t))return say('No puedo leer enlaces: copia y pega la lista');
+  let rows=parse(t).filter(r=>r[2].length<60);if(rows.some(r=>r[3]))rows=rows.filter(r=>r[3]);
+  if(!rows.length)return say('La lista está vacía');
+  say('Buscando cartas…');
+  const f=await resolve(rows.map(r=>r[2])),deckNew={main:{},side:{},maybe:{}},bad=[],want={};
+  for(const [z,q,n] of rows){const x=f[n.toLowerCase()]||f[n.split('//')[0].trim().toLowerCase()];if(!x){bad.push(n);continue}deckNew[z][x]=(deckNew[z][x]||0)+q;if(z!=='maybe')want[x]=(want[x]||0)+q}
+  const d=$('#dlg');d.data={deckNew,want};
+  d.innerHTML=`<h2>Revisa antes de añadir</h2><p>${Object.entries(want).map(([n,q])=>esc(q+' '+n)).join('<br>')}</p>${bad.length?`<p class="mut">No reconocido (se ignora): ${bad.map(esc).join(', ')}</p>`:''}<div class="row"><button data-a="bgo">Añadir</button><button data-a="close">Cancelar</button></div>`;
+  d.showModal();
+ }),
+ bgo:()=>job(async()=>{
+  const {deckNew,want}=$('#dlg').data,mode=$('#bmode').value,lang=$('#blang').value,orig=$('#borig').checked,mk=$('#bdeck').checked,name=$('#bname').value.trim()||'Mazo importado',format=$('#bfmt').value,fail=[];
+  $('#dlg').close();undo=JSON.stringify(S);let i=0;
+  for(const [n,q] of Object.entries(want)){
+   say(`Añadiendo ${++i} de ${Object.keys(want).length}: ${n}`);
+   const add=mode==='sum'?q:q-owned(n);if(add<=0)continue;
+   try{
+    const pr=orig?await original(n):S.names[n];S.names[n]=pr;
+    const old=S.cards.find(c=>c.name===n&&c.set===pr.set&&c.cn===pr.cn&&c.lang===lang&&c.cond==='NM'&&!c.foil);
+    if(old)old.qty+=add;else S.cards.push({...pr,base:pr.img,img:await localized(pr,lang),id:Date.now()+Math.random(),qty:add,lang,cond:'NM',foil:false});
+   }catch{fail.push(n)}
+  }
+  if(mk){S.decks.push({name,format,...deckNew});deck=S.decks.length-1}
+  save();render();say('Lista añadida');if(fail.length)alert('No se han podido añadir:\n'+fail.join('\n'));
+ }),
+ orig:()=>job(async()=>{
+  if(!confirm('Cambiará la edición e imagen de todas las cartas, salvo las marcadas como excepción. ¿Seguir?'))return;
+  undo=JSON.stringify(S);
+  const names=[...new Set([...S.cards.filter(c=>!c.keep).map(c=>c.name),...S.decks.flatMap(d=>Object.keys({...d.main,...d.side,...d.maybe}))])],multi=[],fail=[];
+  let i=0;
+  for(const n of names){
+   say(`Buscando ${++i} de ${names.length}: ${n}`);
+   try{
+    const o=await original(n);S.names[n]=o;
+    for(const c of S.cards.filter(c=>c.name===n&&!c.keep)){
+     Object.assign(c,{set:o.set,cn:o.cn,base:o.img,img:await localized(o,c.lang)});
+     if(c.up&&c.up.set===o.set&&c.up.cn===o.cn)delete c.up;
+     if(o.arts>1&&!multi.includes(n))multi.push(n);
+    }
+   }catch{fail.push(n)}
+  }
+  save();render();alert('Hecho.'+(multi.length?'\nCon varias ilustraciones en su edición original (revísalas): '+multi.join(', '):'')+(fail.length?'\nSin cambiar: '+fail.join(', '):''));
+ }),
+ undo:()=>{if(busy||!undo)return;S=JSON.parse(undo);undo='';save();render()},
+ chg:()=>{const c=$('#dlg').cur;$('#dlg').close();pick(c.name,async p=>{Object.assign(c,{set:p.set,cn:p.cn,base:p.img,img:await localized(p,c.lang),keep:true});save();render();edit(c)})},
  tab:b=>{tab=b.dataset.t;render()},
  view:()=>{list=!list;render()},
  close:()=>$('#dlg').close(),
@@ -165,7 +228,7 @@ const actions={
  cadd:()=>{const n=$('#cname').value.trim();if(n)pick(n,p=>{const c={...p,id:Date.now(),qty:1,lang:'en',cond:'NM',foil:false};S.cards.push(c);S.names[p.name]??=p;save();render();edit(c)})},
  edit:b=>edit(S.cards.find(c=>c.id==b.dataset.id)),
  ok:async()=>{const c=$('#dlg').cur,lang=$('#el').value,p=S.names[c.name];
-  Object.assign(c,{qty:Math.max(1,+$('#eq').value||1),cond:$('#ec').value,foil:$('#ef').checked});
+  Object.assign(c,{qty:Math.max(1,+$('#eq').value||1),cond:$('#ec').value,foil:$('#ef').checked,keep:$('#ek').checked});
   if(lang!==c.lang){c.base??=c.img;c.img=await localized({...c,img:c.base},lang);c.lang=lang}
   save();$('#dlg').close();render()},
  up:()=>{const c=$('#dlg').cur;$('#dlg').close();pick(c.name,p=>{c.up=p;save();render();edit(c)})},
@@ -195,13 +258,15 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',async e=>{
  const t=e.target;
  try{
+  if(t.id==='font'){fnt=t.value;store('mtg-font',fnt);font()}
+  if(t.id==='skip'){skip=t.checked;store('mtg-skip',skip)}
   if(t.id==='dsel'){deck=+t.value;render()}
   if(t.id==='group'){group=t.value;render()}
   if('move' in t.dataset&&t.value){const {z,n}=t.closest('.c').dataset,d=S.decks[deck];d[t.value][n]=(d[t.value][n]||0)+d[z][n];delete d[z][n];save();render()}
   if(t.id==='file'&&t.files[0]){const x=valid(JSON.parse(await t.files[0].text()));if(confirm('¿Sustituir todos los datos por esta copia?')){S=x;deck=0;save();render()}}
  }catch(x){say('Error: '+x.message)}
 });
-render();
+font();render();
 </script>
 </body>
 </html>
